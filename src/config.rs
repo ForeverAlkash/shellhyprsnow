@@ -91,6 +91,10 @@ pub struct SnowConfig {
     /// quickshell panels: bar, drawers, dashboard). Windows are never ledges.
     /// Empty means snow only piles on the ground.
     pub panel_namespaces: Vec<String>,
+    /// Ledge line for a panel flush with the screen top (the bar): its surface
+    /// reports a padded height, the visible bar is shorter — give this y and
+    /// the snow sits on the bar's bottom edge. 0 turns it off.
+    pub bar_ledge_y: f32,
 }
 
 impl Default for SnowConfig {
@@ -120,6 +124,7 @@ impl Default for SnowConfig {
             show_on_fullscreen: false,
             monitors: Vec::new(),
             panel_namespaces: vec!["prism-".to_string()],
+            bar_ledge_y: 0.0,
         }
     }
 }
@@ -150,6 +155,7 @@ impl SnowConfig {
         self.pile_height = finite(self.pile_height, defaults.pile_height).clamp(0.0, 200.0);
         self.melt_time = finite(self.melt_time, defaults.melt_time).clamp(1.0, 86_400.0);
         self.cursor_radius = finite(self.cursor_radius, defaults.cursor_radius).clamp(10.0, 1000.0);
+        self.bar_ledge_y = finite(self.bar_ledge_y, defaults.bar_ledge_y).clamp(0.0, 500.0);
         self.fps = self.fps.min(1000);
         let home = std::env::var("HOME").ok();
         self.image_paths = self
@@ -236,6 +242,11 @@ pub fn panel_prefixes() -> Vec<String> {
         .get()
         .map(|config| config.panel_namespaces.clone())
         .unwrap_or_default()
+}
+
+/// The ledge line for a top-flush panel (the bar). Read once at startup.
+pub fn bar_ledge_y() -> f32 {
+    STARTUP.get().map(|config| config.bar_ledge_y).unwrap_or(0.0)
 }
 
 /// Loads the config at startup. Falls back to defaults if the file is missing or invalid.
@@ -428,6 +439,7 @@ fn parse_config(source: &str, chunk_name: &str) -> Result<SnowConfig, String> {
         monitors: get_strings("monitors")?.unwrap_or_default(),
         panel_namespaces: get_strings("panel_namespaces")?
             .unwrap_or_else(|| defaults.panel_namespaces.clone()),
+        bar_ledge_y: get_float("bar_ledge_y", defaults.bar_ledge_y)?,
     }
     .sanitized())
 }

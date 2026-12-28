@@ -318,12 +318,22 @@ fn parse_world(monitors: &Value, clients: &Value, layers: &Value, decor: Decor) 
                 };
                 let id = window_id(address);
                 alive.push(id);
+                let mut y = monitor.y + number(&surface["y"]);
+                let mut h = number(&surface["h"]);
+                // A panel flush with the screen top (the bar) reports a padded
+                // surface; the visible bar is shorter — put the ledge on its
+                // real bottom edge (config bar_ledge_y) so the snow sits on the
+                // bar instead of vanishing off-screen.
+                if y - monitor.y < 6.0 && crate::config::bar_ledge_y() > 0.0 {
+                    y = monitor.y + crate::config::bar_ledge_y();
+                    h = 20.0;
+                }
                 windows.push(WindowRect {
                     id,
                     x: monitor.x + number(&surface["x"]),
-                    y: monitor.y + number(&surface["y"]),
+                    y,
                     w: number(&surface["w"]),
-                    h: number(&surface["h"]),
+                    h,
                     // layer surfaces sit above every window
                     rank: 100,
                     floating: true,

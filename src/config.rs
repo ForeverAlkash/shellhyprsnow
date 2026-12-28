@@ -87,6 +87,10 @@ pub struct SnowConfig {
     pub show_on_fullscreen: bool,
     /// Output names to snow on. Empty means all of them.
     pub monitors: Vec<String>,
+    /// Namespace prefixes of the layer surfaces the snow settles on (the rice's
+    /// quickshell panels: bar, drawers, dashboard). Windows are never ledges.
+    /// Empty means snow only piles on the ground.
+    pub panel_namespaces: Vec<String>,
 }
 
 impl Default for SnowConfig {
@@ -115,6 +119,7 @@ impl Default for SnowConfig {
             layer: SnowLayer::Overlay,
             show_on_fullscreen: false,
             monitors: Vec::new(),
+            panel_namespaces: vec!["prism-".to_string()],
         }
     }
 }
@@ -223,6 +228,15 @@ static OVERRIDES: OnceLock<Args> = OnceLock::new();
 
 /// The config [`load`] returned, for the watcher to compare the first reload against.
 static STARTUP: OnceLock<SnowConfig> = OnceLock::new();
+
+/// The namespace prefixes the watcher builds snow ledges from. Read once at
+/// startup — a hot reload does not re-scan the layers with new prefixes.
+pub fn panel_prefixes() -> Vec<String> {
+    STARTUP
+        .get()
+        .map(|config| config.panel_namespaces.clone())
+        .unwrap_or_default()
+}
 
 /// Loads the config at startup. Falls back to defaults if the file is missing or invalid.
 pub fn load(args: Args) -> SnowConfig {
@@ -412,6 +426,8 @@ fn parse_config(source: &str, chunk_name: &str) -> Result<SnowConfig, String> {
         layer,
         show_on_fullscreen: get_bool("show_on_fullscreen", defaults.show_on_fullscreen)?,
         monitors: get_strings("monitors")?.unwrap_or_default(),
+        panel_namespaces: get_strings("panel_namespaces")?
+            .unwrap_or_else(|| defaults.panel_namespaces.clone()),
     }
     .sanitized())
 }

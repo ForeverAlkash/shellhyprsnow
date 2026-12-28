@@ -1,3 +1,24 @@
+# shellhyprsnow
+
+A fork of [spinualexandru/hyprsnow](https://github.com/spinualexandru/hyprsnow) (MIT) for
+[ForeverAlkash/rice](https://github.com/ForeverAlkash/rice): **snow settles only on the
+quickshell panels, never on windows.**
+
+The snow still drifts across the whole screen (far flakes behind windows, near ones in front),
+but the ledges it piles up on come from Hyprland's *layer surfaces* instead of the window list:
+surfaces whose namespace matches `panel_namespaces` (default `prism-*` — the rice's bar,
+drawers, dashboard). A panel flush with the screen top (a top bar) has no room for visible
+snow, so only panels with their top edge below ~6 px hold snow.
+
+```lua
+panel_namespaces = { "prism-" }   -- prefix match on `hyprctl layers`; read at startup,
+                                  -- a config hot-reload does not rescan with new prefixes
+```
+
+Everything else is upstream hyprsnow — see below.
+
+---
+
 # hyprsnow
 
 A snow overlay for Wayland/Hyprland. Snowflakes drift down across your screen, get pushed around by the wind, and pile

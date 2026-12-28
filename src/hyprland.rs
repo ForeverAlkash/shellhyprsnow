@@ -239,78 +239,15 @@ fn parse_world(monitors: &Value, clients: &Value, layers: &Value, decor: Decor) 
     };
     // 0 none, 1 maximized, 2 fullscreen, 3 both.
     let fullscreen_mode = |client: &Value| client["fullscreen"].as_i64().unwrap_or(0);
-    let focus_rank = |client: &Value| client["focusHistoryID"].as_i64().unwrap_or(0);
 
-    // A maximized or fullscreen window covers its workspace. Remember when each was focused.
-    let covers: Vec<(&str, i64)> = clients
+    // Windows matter only for this now: a fullscreen workspace hides the snow,
+    // so the flakes know to get out of the way. Windows are not ledges — the
+    // snow settles exclusively on the quickshell panels (see below).
+    let fullscreen_workspaces: Vec<&str> = clients
         .iter()
-        .filter(|client| shown(client) && fullscreen_mode(client) > 0)
-        .map(|client| (workspace_name(&client["workspace"]), focus_rank(client)))
+        .filter(|client| shown(client) && fullscreen_mode(client) >= 2)
+        .map(|client| workspace_name(&client["workspace"]))
         .collect();
-
-    let mut windows: Vec<WindowRect> = Vec::new();
-    let mut alive = Vec::new();
-    let mut fullscreen_workspaces = Vec::new();
-
-    for client in clients {
-        let Some(address) = client["address"].as_str() else {
-            continue;
-        };
-        // Tabs of a group share one frame, so they share one ledge too.
-        let id = client["grouped"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .chain([address])
-            .map(window_id)
-            .min()
-            .unwrap_or_default();
-        alive.push(id);
-
-        if !shown(client) {
-            continue;
-        }
-        let workspace = workspace_name(&client["workspace"]);
-        let fullscreen = fullscreen_mode(client);
-        if fullscreen >= 2 {
-            fullscreen_workspaces.push(workspace);
-        }
-        let floating = client["floating"].as_bool().unwrap_or(false);
-        let focus = focus_rank(client);
-
-        // Hyprland stops drawing everything under such a window. What it still draws on top
-        // are pinned windows and the floating ones that opened after it. Older versions do
-        // not say which those are, so there we go by which was focused more recently.
-        let cover = covers
-            .iter()
-            .find(|(covered, _)| *covered == workspace)
-            .filter(|_| fullscreen == 0);
-        if let Some((_, cover_focus)) = cover {
-            let on_top = client["pinned"].as_bool().unwrap_or(false)
-                || client["allowedOverFullscreen"]
-                    .as_bool()
-                    .unwrap_or(focus < *cover_focus);
-            if !floating || !on_top {
-                continue;
-            }
-        }
-        if windows.iter().any(|window| window.id == id) {
-            continue;
-        }
-
-        let special = workspace.starts_with("special");
-        windows.push(WindowRect {
-            id,
-            x: number(&client["at"][0]),
-            y: number(&client["at"][1]),
-            w: number(&client["size"][0]),
-            h: number(&client["size"][1]),
-            rank: special as i32 * 4 + floating as i32 * 2 + (fullscreen > 0) as i32,
-            floating,
-            focus: focus as i32,
-        });
-    }
 
     let monitors = monitors
         .iter()
@@ -349,6 +286,51 @@ fn parse_world(monitors: &Value, clients: &Value, layers: &Value, decor: Decor) 
 
     if monitors.is_empty() {
         return None;
+    }
+
+    // Panel ledges: the quickshell layer surfaces named in the config (prefix
+    // match) — the bar, the drawers, the dashboard. Their top edges are the
+    // only places snow settles; a panel flush with the screen top (the bar)
+    // has no room for visible snow, so the sim skips it (y < 6 px).
+    let prefixes = crate::config::panel_prefixes();
+    let mut windows: Vec<WindowRect> = Vec::new();
+    let mut alive = Vec::new();
+    for monitor in &monitors {
+        if monitor.fullscreen {
+            continue; // the snow is hidden there anyway
+        }
+        let Some(levels) = layers[monitor.name.as_str()]["levels"].as_object() else {
+            continue;
+        };
+        for (_level, surfaces) in levels {
+            let Some(surfaces) = surfaces.as_array() else {
+                continue;
+            };
+            for surface in surfaces {
+                let namespace = surface["namespace"].as_str().unwrap_or("");
+                if namespace == NAMESPACE
+                    || !prefixes.iter().any(|prefix| namespace.starts_with(prefix.as_str()))
+                {
+                    continue;
+                }
+                let Some(address) = surface["address"].as_str() else {
+                    continue;
+                };
+                let id = window_id(address);
+                alive.push(id);
+                windows.push(WindowRect {
+                    id,
+                    x: monitor.x + number(&surface["x"]),
+                    y: monitor.y + number(&surface["y"]),
+                    w: number(&surface["w"]),
+                    h: number(&surface["h"]),
+                    // layer surfaces sit above every window
+                    rank: 100,
+                    floating: true,
+                    focus: 0,
+                });
+            }
+        }
     }
 
     windows.sort_by_key(|window| window.id);
